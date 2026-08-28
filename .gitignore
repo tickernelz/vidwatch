@@ -1,0 +1,30 @@
+# Virtual environment
+.venv/
+
+# Local data: recordings, derived artefacts, downloaded models, benchmarks
+work/
+models/
+bench/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Build and packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Agent scratch space
+.pi/
+
+# Editors and OS
+.idea/
+.vscode/
+.DS_Store

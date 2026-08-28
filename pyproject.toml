@@ -1,0 +1,53 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "vidwatch"
+version = "0.1.0"
+description = "Local MCP server and CLI that turns a long recording into transcript-anchored, replayable frame evidence"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "Zhafron Adani Kautsar", email = "zhafronadani@gmail.com" }]
+keywords = [
+    "mcp",
+    "model-context-protocol",
+    "video",
+    "transcription",
+    "whisper",
+    "diarization",
+    "meeting-recording",
+    "agent-tools",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+    "Topic :: Multimedia :: Video",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Text Processing :: Indexing",
+]
+dependencies = [
+    "mcp>=2.0,<3",
+    "numpy>=1.21.2",
+    "sherpa-onnx>=1.13.6",
+]
+
+[project.scripts]
+vidwatch = "vidwatch.cli:main"
+vidwatch-mcp = "vidwatch.server:main"
+
+[project.urls]
+Homepage = "https://github.com/tickernelz/vidwatch"
+Repository = "https://github.com/tickernelz/vidwatch"
+Issues = "https://github.com/tickernelz/vidwatch/issues"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vidwatch"]
