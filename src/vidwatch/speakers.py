@@ -19,12 +19,13 @@ AUTO_CLUSTER_WARNING = (
     "threshold artefact. Pass num_speakers, or set VIDWATCH_NUM_SPEAKERS, to the number of participants."
 )
 
-CONTESTED_BELOW = 0.75
-CONTESTED_LIMIT = 0.15
-UNRELIABLE_LABEL_WARNING = (
-    "speaker labels on this recording were measured unreliable: on too many sentences the "
-    "winning speaker barely outvoted another, so a label is close to a coin flip. Read the "
-    "transcript as unattributed speech and recover who spoke from what was said."
+CONFIDENCE_CONTESTED_BELOW = 0.75
+LABEL_METHOD_NOTE = (
+    "each sentence label is whichever speaker holds the most overlapping turn time, so a sentence "
+    "spanning a speaker change is handed whole to the longer half. speaker_confidence is the "
+    "winner's share of that overlap: 1.0 is unanimous, 0.5 is a coin flip. Judge the labels from "
+    "these numbers. vidwatch has no validated threshold for calling them good, so it does not "
+    "claim they are."
 )
 
 
@@ -144,23 +145,22 @@ def label_sentences(sentences: list[dict], turns: list[Turn]) -> list[dict]:
 
 def confidence_summary(labelled: list[dict]) -> dict:
     """How decisive each sentence label was, measured from turn overlap alone."""
-    scored = [
+    scored = sorted(
         item["speaker_confidence"]
         for item in labelled
         if item.get("speaker_confidence") is not None
-    ]
+    )
     if not scored:
-        return {"labelled_sentences": 0, "contested_fraction": None, "median_confidence": None}
-    scored.sort()
-    contested = sum(1 for value in scored if value < CONTESTED_BELOW)
+        return {
+            "labelled_sentences": 0,
+            "median_confidence": None,
+            "min_confidence": None,
+            "fraction_below_0_75": None,
+        }
+    thin = sum(1 for value in scored if value < CONFIDENCE_CONTESTED_BELOW)
     return {
         "labelled_sentences": len(scored),
         "median_confidence": round(scored[len(scored) // 2], 3),
-        "contested_sentences": contested,
-        "contested_fraction": round(contested / len(scored), 3),
+        "min_confidence": round(scored[0], 3),
+        "fraction_below_0_75": round(thin / len(scored), 3),
     }
-
-
-def labels_are_reliable(summary: dict) -> bool:
-    share = summary.get("contested_fraction")
-    return share is not None and share <= CONTESTED_LIMIT
