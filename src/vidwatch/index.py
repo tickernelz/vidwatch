@@ -876,10 +876,11 @@ def get_moment(
 
 
 def _quoted_fts_query(query: str) -> str:
+    """OR the terms so a natural question still matches; bm25 ranks the overlap."""
     tokens = [token for token in query.replace('"', " ").split() if token]
     if not tokens:
         raise ValueError("search needs at least one searchable word")
-    return " ".join(f'"{token}"' for token in tokens)
+    return " OR ".join(f'"{token}"' for token in tokens)
 
 
 def _like_pattern(query: str) -> str:

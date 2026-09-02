@@ -17,7 +17,7 @@ from . import config
 from .audio import WAV_CHANNELS, WAV_SAMPLE_RATE, WAV_SAMPLE_WIDTH, duration_seconds
 
 BACKENDS = ("windows-vulkan", "wsl-vulkan", "cpu")
-OPT_IN_BACKENDS = ("windows-vulkan",)
+OPT_IN_BACKENDS: tuple[str, ...] = ()
 AUTO_LAST_RESORT = ("cpu",)
 
 BACKEND_ENV = "VIDWATCH_ASR_BACKEND"
@@ -82,10 +82,14 @@ DTW_MODEL_BY_FILENAME_MARKER = (
     ("tiny", "tiny"),
 )
 DTW_UNAFFORDABLE_WITHOUT_FLASH_ATTENTION = ("wsl-vulkan",)
+GRAPH_UNSCHEDULABLE = {"wsl-vulkan": ("large.v3",)}
+GRAPH_UNSCHEDULABLE_FIX = (
+    "use the windows-vulkan backend, or set VIDWATCH_WHISPER_MODEL to a turbo build"
+)
 
 BEAM_SIZE = 1
 PLAUSIBLE_WORDS_PER_MINUTE_FLOOR = 60.0
-THREADS = min(os.cpu_count() or 4, 16)
+THREADS = min(os.cpu_count() or 4, 8)
 PROBE_TIMEOUT = 240.0
 PROBE_CLIP_SECONDS = 1
 RUN_TIMEOUT_FLOOR = 600.0
@@ -260,6 +264,11 @@ def _unavailable(name: str) -> tuple[str, str] | None:
             f"missing whisper VAD model at {vad} ({VAD_MODEL_SIZE}); without it whisper "
             "silently drops most speech in quiet stretches",
             config.SETUP_FIX,
+        )
+    if dtw_model_for(model) in GRAPH_UNSCHEDULABLE.get(name, ()):
+        return (
+            f"{name} aborts in ggml_backend_sched on {model.name}",
+            GRAPH_UNSCHEDULABLE_FIX,
         )
     if name == "windows-vulkan":
         stage = windows_stage()

@@ -56,6 +56,7 @@ def byte_identity(path: Path) -> dict:
 def config_hash(num_speakers: int | None = None) -> str:
     knobs = {
         "beam_size": asr.BEAM_SIZE,
+        "threads": asr.THREADS,
         "vad_model": config.VAD_MODEL.name,
         "cell_height": config.CELL_HEIGHT,
         "cell_width": config.CELL_WIDTH,

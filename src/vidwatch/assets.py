@@ -29,14 +29,14 @@ class Asset:
 ASSETS = (
     Asset(
         key="whisper",
-        filename="ggml-large-v3-turbo-q5_0.bin",
+        filename="ggml-large-v3.bin",
         config_name="WHISPER_MODEL",
-        url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin",
-        sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
-        size=574041195,
+        url="https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3.bin",
+        sha256="64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2",
+        size=3095033483,
         license="MIT",
         required=True,
-        note="whisper.cpp ggml build of OpenAI Whisper large-v3-turbo, q5_0 quantised",
+        note="whisper.cpp ggml build of OpenAI Whisper large-v3, f16",
     ),
     Asset(
         key="vad",

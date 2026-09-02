@@ -214,11 +214,15 @@ def run(
         )
         labelled = speakers.label_sentences(sentences, turns)
         unbacked = sum(1 for item in labelled if not item["speech_backed"])
+        confidence = speakers.confidence_summary(labelled)
+        reliable = speakers.labels_are_reliable(confidence)
         _write_transcript(transcript_path, resolved, duration, labelled)
         detail = {
             "turns": len(turns),
             "voice_clusters": len({turn.speaker for turn in turns}),
             "voice_clusters_are_people": clusters_are_people,
+            "speaker_labels_reliable": reliable,
+            **confidence,
             "num_speakers_requested": requested_clusters,
             "cluster_threshold": config.CLUSTER_THRESHOLD,
             "min_duration_on": speakers.MIN_DURATION_ON,
@@ -226,6 +230,8 @@ def run(
         }
         if not clusters_are_people:
             detail["voice_clusters_note"] = speakers.AUTO_CLUSTER_WARNING
+        if not reliable:
+            detail["speaker_labels_note"] = speakers.UNRELIABLE_LABEL_WARNING
         return detail, labelled
 
     sentences = stage(
@@ -234,6 +240,11 @@ def run(
         lambda stored: _read_sentences(transcript_path),
         artifact=transcript_path,
     )
+
+    diarized = state["stages"]["diarize"]["detail"]
+    report["speaker_labels_reliable"] = diarized.get("speaker_labels_reliable")
+    if diarized.get("speaker_labels_note"):
+        report["speaker_labels_note"] = diarized["speaker_labels_note"]
 
     frames_path = work / FRAMES_NAME
 

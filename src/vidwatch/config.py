@@ -44,7 +44,7 @@ SEGMENTATION_MODEL = MODELS / "sherpa-onnx-pyannote-segmentation-3-0" / "model.o
 EMBEDDING_MODEL = MODELS / "wespeaker_en_voxceleb_CAM++.onnx"
 WHISPER_MODEL = Path(
     os.environ.get("VIDWATCH_WHISPER_MODEL", "").strip()
-    or MODELS / "ggml-large-v3-turbo-q5_0.bin"
+    or MODELS / "ggml-large-v3.bin"
 ).expanduser()
 VAD_MODEL = Path(
     os.environ.get("VIDWATCH_VAD_MODEL", "").strip()

@@ -19,6 +19,14 @@ AUTO_CLUSTER_WARNING = (
     "threshold artefact. Pass num_speakers, or set VIDWATCH_NUM_SPEAKERS, to the number of participants."
 )
 
+CONTESTED_BELOW = 0.75
+CONTESTED_LIMIT = 0.15
+UNRELIABLE_LABEL_WARNING = (
+    "speaker labels on this recording were measured unreliable: on too many sentences the "
+    "winning speaker barely outvoted another, so a label is close to a coin flip. Read the "
+    "transcript as unattributed speech and recover who spoke from what was said."
+)
+
 
 @dataclass(frozen=True)
 class Turn:
@@ -112,12 +120,47 @@ def label_sentences(sentences: list[dict], turns: list[Turn]) -> list[dict]:
                     overlap_per_speaker.get(turn.speaker, 0.0) + overlap
                 )
 
+        total = sum(overlap_per_speaker.values())
         winner = (
             max(overlap_per_speaker.items(), key=lambda item: item[1])[0]
             if overlap_per_speaker
             else None
         )
+        confidence = (
+            round(overlap_per_speaker[winner] / total, 3)
+            if winner is not None and total > 0
+            else None
+        )
         labelled.append(
-            dict(sentence, speaker=winner, speech_backed=bool(overlap_per_speaker))
+            dict(
+                sentence,
+                speaker=winner,
+                speech_backed=bool(overlap_per_speaker),
+                speaker_confidence=confidence,
+            )
         )
     return labelled
+
+
+def confidence_summary(labelled: list[dict]) -> dict:
+    """How decisive each sentence label was, measured from turn overlap alone."""
+    scored = [
+        item["speaker_confidence"]
+        for item in labelled
+        if item.get("speaker_confidence") is not None
+    ]
+    if not scored:
+        return {"labelled_sentences": 0, "contested_fraction": None, "median_confidence": None}
+    scored.sort()
+    contested = sum(1 for value in scored if value < CONTESTED_BELOW)
+    return {
+        "labelled_sentences": len(scored),
+        "median_confidence": round(scored[len(scored) // 2], 3),
+        "contested_sentences": contested,
+        "contested_fraction": round(contested / len(scored), 3),
+    }
+
+
+def labels_are_reliable(summary: dict) -> bool:
+    share = summary.get("contested_fraction")
+    return share is not None and share <= CONTESTED_LIMIT
