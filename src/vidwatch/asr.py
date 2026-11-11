@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -16,9 +17,8 @@ from pathlib import Path
 from . import config
 from .audio import WAV_CHANNELS, WAV_SAMPLE_RATE, WAV_SAMPLE_WIDTH, duration_seconds
 
-BACKENDS = ("windows-vulkan", "wsl-vulkan", "cpu")
-OPT_IN_BACKENDS: tuple[str, ...] = ()
-AUTO_LAST_RESORT = ("cpu",)
+BACKENDS = ("windows-vulkan", "linux-vulkan", "cpu")
+OPT_IN_BACKENDS: tuple[str, ...] = ("cpu",)
 
 BACKEND_ENV = "VIDWATCH_ASR_BACKEND"
 WHISPER_CLI_ENV = "VIDWATCH_WHISPER_CLI"
@@ -31,7 +31,7 @@ WINDOWS_EXECUTABLE = "whisper-cli.exe"
 BENCH_DIR_NAME = "bench"
 BENCH_LAYOUT = {
     "windows-vulkan": ("win-vk", WINDOWS_EXECUTABLE),
-    "wsl-vulkan": ("lin-vk", "whisper-v1.8.4-linux-vulkan-x86_64", POSIX_EXECUTABLE),
+    "linux-vulkan": ("lin-vk", "whisper-v1.8.4-linux-vulkan-x86_64", POSIX_EXECUTABLE),
     "cpu": ("lin-cpu", "whisper-v1.8.4-linux-cpu-x86_64", POSIX_EXECUTABLE),
 }
 
@@ -67,6 +67,12 @@ WINDOWS_STAGE_MISSING = f"no windows user profile found under {WINDOWS_MOUNT}"
 WINDOWS_STAGE_FIX = (
     f"set {WINDOWS_STAGE_ENV} to a staging directory on a mounted windows drive"
 )
+CPUS_ENV = "VIDWATCH_ASR_CPUS"
+CPUS_ALL = "all"
+HYBRID_EFFICIENCY_CPUS = Path("/sys/devices/cpu_atom/cpus")
+LOW_PRIORITY = ("nice", "-n", "10") if shutil.which("nice") else ()
+NOT_WSL = "windows-vulkan runs the windows build through WSL interop and this host is not WSL"
+NOT_WSL_FIX = "use the linux-vulkan backend"
 VAD_MODEL_SIZE = "885 KB"
 WINDOWS_MODEL_NAME = "model.bin"
 WINDOWS_VAD_NAME = "vad.bin"
@@ -81,8 +87,9 @@ DTW_MODEL_BY_FILENAME_MARKER = (
     ("base", "base"),
     ("tiny", "tiny"),
 )
-DTW_UNAFFORDABLE_WITHOUT_FLASH_ATTENTION = ("wsl-vulkan",)
-GRAPH_UNSCHEDULABLE = {"wsl-vulkan": ("large.v3",)}
+UNDER_WSL = bool(os.environ.get("WSL_DISTRO_NAME")) or "microsoft" in platform.release().lower()
+DTW_UNAFFORDABLE_WITHOUT_FLASH_ATTENTION = ("linux-vulkan",) if UNDER_WSL else ()
+GRAPH_UNSCHEDULABLE = {"linux-vulkan": ("large.v3",)} if UNDER_WSL else {}
 GRAPH_UNSCHEDULABLE_FIX = (
     "use the windows-vulkan backend, or set VIDWATCH_WHISPER_MODEL to a turbo build"
 )
@@ -271,6 +278,8 @@ def _unavailable(name: str) -> tuple[str, str] | None:
             GRAPH_UNSCHEDULABLE_FIX,
         )
     if name == "windows-vulkan":
+        if not UNDER_WSL:
+            return (NOT_WSL, NOT_WSL_FIX)
         stage = windows_stage()
         if stage is None:
             return (WINDOWS_STAGE_MISSING, WINDOWS_STAGE_FIX)
@@ -299,9 +308,7 @@ def _unavailable_reason(name: str) -> str | None:
 
 def _auto_order() -> list[str]:
     candidates = [name for name in BACKENDS if name not in OPT_IN_BACKENDS]
-    preferred = [name for name in candidates if name not in AUTO_LAST_RESORT]
-    preferred.sort(key=lambda name: not _word_timestamps_affordable(name))
-    return preferred + [name for name in candidates if name in AUTO_LAST_RESORT]
+    return sorted(candidates, key=lambda name: not _word_timestamps_affordable(name))
 
 
 def _upgrade_for(name: str, ready_opt_in: list[str]) -> str:
@@ -383,6 +390,24 @@ def _silence_clip(path: Path) -> Path:
     return path
 
 
+def _background_cpus() -> str:
+    forced = os.environ.get(CPUS_ENV, "").strip()
+    if forced:
+        return "" if forced == CPUS_ALL else forced
+    try:
+        return HYBRID_EFFICIENCY_CPUS.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
+def _background_prefix() -> list[str]:
+    prefix = list(LOW_PRIORITY)
+    cpus = _background_cpus()
+    if cpus and shutil.which("taskset"):
+        prefix += ["taskset", "-c", cpus]
+    return prefix
+
+
 def _launch(name: str, audio: Path, out_dir: Path, language: str, detect_only: bool) -> _Launch:
     words = not detect_only and _word_timestamps_affordable(name)
     options = ["-l", language, "-bs", str(BEAM_SIZE), "-t", str(THREADS)]
@@ -426,6 +451,7 @@ def _launch(name: str, audio: Path, out_dir: Path, language: str, detect_only: b
 
     binary = _require_binary(name).resolve()
     argv = [
+        *_background_prefix(),
         str(binary),
         "-m",
         str(config.WHISPER_MODEL.resolve()),

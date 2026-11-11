@@ -41,6 +41,32 @@ Two measured traps:
 - The per-token ranges from `-ojf` are wrong: the first token is always pinned to the start of the
   segment. Speech onset measured from RMS energy at 0.84 seconds, while the offsets reported 0.0.
 
+## ASR on native Linux (Fedora 44, 2026-11-11)
+
+Machine: i5-12600K (6 P-cores, 4 E-cores, 16 threads), RX 6800 XT through Mesa RADV, 62 GB RAM, no
+WSL. Backend `linux-vulkan`, whisper.cpp v1.8.4, `ggml-large-v3.bin` f16, `-bs 1`, VAD on,
+`-dtw large.v3 -nfa`. The machine was in normal desktop use, load average 6 to 15, so these are
+not clean-room numbers.
+
+| Recording | Audio | Unpinned | Pinned to E-cores 12-15 under `nice -n 10` |
+|---|---|---|---|
+| Meeting clip | 259.4 s | 22.4 s (11.6x) | 23.6 s (11.0x) through `asr.transcribe` |
+| Slice of the long recording | 600 s | 40.1 s (15.0x), 31.0 CPU seconds | 54.4 s (11.0x), 47.7 CPU seconds |
+| Long recording | 2137.3 s | 164.1 s (13.0x) | 203.7 s (10.5x) through `asr.transcribe` |
+
+- Word timestamps are present and `ggml-large-v3.bin` finishes the long recording. Both fail
+  under WSL through Dozen, so those guards apply only when WSL is detected.
+- The long unpinned run used 1,597 CPU seconds, about 9.7 cores on average, while the 600 second
+  slice used 0.8 core. The cause is not established. It is the reason the default launch pins
+  whisper to the efficiency cores: it caps the CPU at 4 cores however the process behaves. The
+  pinned long run was not measured for CPU seconds.
+- Where the time goes on the slice: VAD 6.7 s on the CPU, encode 4.0 s on the GPU, decode 22.9 s
+  for 2,558 tokens at about 9 ms each. Pinning raises VAD to 15.9 s.
+- `-t 2` against `-t 8` on the slice: 40.8 s against 40.1 s.
+- `ggml-large-v3-turbo-q5_0.bin` on the meeting clip: 7.4 s without DTW, 10.4 s with it.
+- Same recording as the earlier `windows-vulkan` large-v3 transcript: 113 sentences in both, word
+  level similarity 0.982 (582 words against 595).
+
 ## Sentence-to-frame synchronisation proof
 
 Method: take 24 random sentences with a fixed seed, capture a NEW frame exactly at the sentence's

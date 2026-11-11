@@ -60,7 +60,8 @@ do not swap them and then read the diarization tables as if they still held.
 | Variable | Default | Effect |
 |---|---|---|
 | `VIDWATCH_WHISPER_CLI` | unset | Absolute path to a whisper.cpp `whisper-cli` binary. Checked before `PATH`. |
-| `VIDWATCH_ASR_BACKEND` | unset, meaning a backend is chosen by preference order and then probed | Force one backend. Accepts `windows-vulkan`, `wsl-vulkan`, `cpu`. Any other value raises `ValueError` naming the three. |
+| `VIDWATCH_ASR_BACKEND` | unset, meaning a backend is chosen by preference order and then probed | Force one backend. Accepts `windows-vulkan`, `linux-vulkan`, `cpu`. Any other value raises `ValueError` naming the three. |
+| `VIDWATCH_ASR_CPUS` | unset, meaning the efficiency cores listed in `/sys/devices/cpu_atom/cpus` on a hybrid Intel CPU, otherwise no pinning | CPU list passed to `taskset -c` for every whisper.cpp launch, for example `12-15`. `all` disables pinning. |
 | `VIDWATCH_WINDOWS_STAGE` | unset, inferred from a single Windows user profile under `/mnt` | Staging directory on a mounted Windows drive, used only by the `windows-vulkan` backend under WSL. Required when zero or several Windows profiles are found. |
 
 Binary search order for a backend: `VIDWATCH_WHISPER_CLI`, then `PATH`, then
@@ -71,25 +72,30 @@ clone has no such build either and the search ends at `/usr/bin` there too.
 
 ### How a backend is chosen when you do not force one
 
-Not by trying `windows-vulkan`, `wsl-vulkan`, `cpu` in that order. The order is built first, then
-each candidate is probed with a one-second clip and the first that succeeds wins:
+The order is built first, then each candidate is probed with a one-second clip and the first that
+succeeds wins:
 
-1. Opt-in backends are removed. Today that is `windows-vulkan`, so automatic selection never
-   returns it however healthy it is.
+1. Opt-in backends are removed. Today that is `cpu`, so automatic selection never returns it.
+   When no GPU backend works, selection fails with the reason of each candidate instead of
+   silently transcribing on the CPU.
 2. Of what is left, backends that can afford word timestamps come first.
-3. Last-resort backends go to the end. Today that is `cpu`.
 
-On a machine where every backend works, the resulting probe order is `wsl-vulkan`, then `cpu`.
+On a native Linux host the probe order is `windows-vulkan` (reported unavailable, it needs WSL
+interop) and then `linux-vulkan`, which runs on the GPU through Mesa Vulkan and gives word
+timestamps with `ggml-large-v3.bin`.
 
-`windows-vulkan` is opt-in. It is reported as available when its binary exists, but it is never
-selected automatically; set `VIDWATCH_ASR_BACKEND=windows-vulkan` to use it. It is the only
-backend measured to produce word timestamps at full speed; see `MEASUREMENTS.md`.
+`cpu` is opt-in: set `VIDWATCH_ASR_BACKEND=cpu` to use it. `MEASUREMENTS.md` records it at
+0.23x realtime on WSL.
 
-`wsl-vulkan` cannot produce word timestamps at all, because DTW alignment needs flash attention
-off and that costs 29x on the encode. When that backend is the automatic choice while a capable
-one is available, `vidwatch doctor` reports it as a named finding and tells you which value of
-`VIDWATCH_ASR_BACKEND` fixes it. Read the suggestion before you take it: the first capable
-backend it names may be `cpu`, which `MEASUREMENTS.md` records at 0.23x realtime.
+Inside WSL, `linux-vulkan` runs on Dozen and cannot produce word timestamps (DTW alignment needs
+flash attention off and that costs 29x on the encode), and it aborts on `ggml-large-v3.bin`.
+There `windows-vulkan` is the capable backend. Both limits are applied only when WSL is detected
+(`WSL_DISTRO_NAME` or a kernel release containing `microsoft`).
+
+All whisper.cpp backends are launched under `nice -n 10` when `nice` is on `PATH`, and pinned with
+`taskset` to the CPUs named by `VIDWATCH_ASR_CPUS`. The pin caps the CPU the transcription can take,
+so the desktop stays responsive; it costs about 30 percent of wall time on the reference machine,
+see `MEASUREMENTS.md`.
 
 ## Diarization
 
