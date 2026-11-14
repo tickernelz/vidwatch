@@ -289,7 +289,7 @@ model.
 
 | Tool | What it does |
 |---|---|
-| `watch_video` | Process a local file or http(s) URL into the index. Returns a `video_id`, a status and counts; never a list of frames. Call it again with the same source to poll progress. |
+| `watch_video` | Process a local file or http(s) URL into the index. Returns a `video_id`, a status and counts; never a list of frames. Call it again with the same source to poll progress. Audio-only files such as voice notes skip the frame and grid stages and index the transcript only; `has_video` in the result says which. |
 | `next_analysis` | Hand back the next picture that still needs looking at, with its time range and the transcript spoken over it. Units already recorded are never returned twice. |
 | `record_analysis` | Store what was seen in a picture. `screen_text` is rejected for a grid, because downscaled cells were measured misreading small text. |
 | `get_moment` | Everything known about one second: surrounding sentences with speaker labels, the frame on screen, the grids containing it, and any analysis already recorded. |

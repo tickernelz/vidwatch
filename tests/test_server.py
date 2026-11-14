@@ -609,6 +609,19 @@ def main() -> int:
     finally:
         del sys.modules["vidwatch.pipeline"]
 
+    audio_only = {"sentences": 2, "frames": 0, "grids": 0, "has_video": False}
+    silent_audio = {"sentences": 0, "frames": 0, "grids": 0, "has_video": False}
+    plain_video = {"sentences": 2, "frames": 0, "grids": 0, "has_video": None}
+    check(
+        "11d zero frames and grids are normal for audio-only media and still a problem for video",
+        server._empty_problems(audio_only) == []
+        and len(server._empty_problems(silent_audio)) == 1
+        and len(server._empty_problems(plain_video)) == 2,
+        f"audio-only={len(server._empty_problems(audio_only))} problems, "
+        f"silent audio-only={len(server._empty_problems(silent_audio))}, "
+        f"video={len(server._empty_problems(plain_video))}",
+    )
+
     ok, detail = stdio_probe()
     check("12 the server starts as a stdio process and answers initialize + tools/list", ok, detail)
 

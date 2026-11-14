@@ -9,7 +9,7 @@ from typing import Any, Iterator, Sequence
 
 from . import config
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 BUSY_TIMEOUT_MS = 15_000
 DB_FILE_MODE = 0o600
 DB_SIDECAR_SUFFIXES = ("-wal", "-shm")
@@ -17,7 +17,10 @@ MTIME_TOLERANCE = 1e-6
 SNIPPET_TOKENS = 14
 TRANSCRIPT_TIER = "transcript"
 FTS_TABLES = ("sentences_fts", "analyses_fts")
-COLUMN_UPGRADES = (("sentences", "speech_backed", "INTEGER"),)
+COLUMN_UPGRADES = (
+    ("sentences", "speech_backed", "INTEGER"),
+    ("videos", "has_video", "INTEGER"),
+)
 
 SCHEMA = (
     """
@@ -37,6 +40,7 @@ SCHEMA = (
       mtime       REAL,
       byte_digest TEXT,
       config_hash TEXT NOT NULL,
+      has_video   INTEGER,
       added_at    TEXT NOT NULL,
       updated_at  TEXT NOT NULL
     )
@@ -444,6 +448,7 @@ def upsert_video(
     mtime: float | None,
     byte_digest: str | None,
     config_hash: str,
+    has_video: bool | None = None,
 ) -> None:
     stamp = _now()
     with _transaction(conn):
@@ -458,13 +463,13 @@ def upsert_video(
             conn.execute("DELETE FROM videos WHERE video_id = ?", (video_id,))
         conn.execute(
             "INSERT INTO videos(video_id, source, kind, title, duration, size, mtime,"
-            " byte_digest, config_hash, added_at, updated_at)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+            " byte_digest, config_hash, has_video, added_at, updated_at)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
             " ON CONFLICT(video_id) DO UPDATE SET"
             " source=excluded.source, kind=excluded.kind, title=excluded.title,"
             " duration=excluded.duration, size=excluded.size, mtime=excluded.mtime,"
             " byte_digest=excluded.byte_digest, config_hash=excluded.config_hash,"
-            " updated_at=excluded.updated_at",
+            " has_video=excluded.has_video, updated_at=excluded.updated_at",
             (
                 video_id,
                 str(source),
@@ -475,6 +480,7 @@ def upsert_video(
                 _optional_float(mtime),
                 byte_digest,
                 config_hash,
+                _optional_flag(has_video),
                 stamp,
                 stamp,
             ),
@@ -985,6 +991,7 @@ def list_videos(conn: sqlite3.Connection) -> list[dict]:
     listing = []
     for row in rows:
         record = dict(row)
+        record["has_video"] = _as_flag(row["has_video"])
         record["pending"] = _pending_counts(conn, row["video_id"])
         listing.append(record)
     return listing

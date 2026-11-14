@@ -136,6 +136,7 @@ def run(
             "height": int(measured["height"]),
             "codec": measured.get("codec"),
             "has_audio": bool(measured.get("has_audio", True)),
+            "has_video": bool(measured.get("has_video", True)),
             "kind": resolved["kind"],
             "title": resolved["title"],
             "byte_digest": resolved["byte_digest"],
@@ -146,6 +147,10 @@ def run(
 
     probed = stage("probe", probe_stage, lambda stored: stored)
     duration = float(probed["duration"])
+    if "has_video" in probed:
+        has_video = bool(probed["has_video"])
+    else:
+        has_video = bool(audio.probe(video).get("has_video", True))
 
     report = {
         "video_id": video_id,
@@ -154,6 +159,7 @@ def run(
         "title": resolved["title"],
         "work_dir": str(work),
         "duration": duration,
+        "has_video": has_video,
         "config_hash": settings,
         "reused": False,
         "voice_clusters_are_people": clusters_are_people,
@@ -251,6 +257,21 @@ def run(
         anchors = [float(sentence["start"]) for sentence in sentences]
         inside = [anchor for anchor in anchors if 0.0 <= anchor < duration]
 
+        if not has_video:
+            _write_json(frames_path, [])
+            return {
+                "has_video": False,
+                "reason": "no video stream, so there are no frames to extract",
+                "scene_points": 0,
+                "anchors": len(inside),
+                "anchors_outside_duration": len(anchors) - len(inside),
+                "requested": 0,
+                "extracted": 0,
+                "failed": 0,
+                "kept": 0,
+                "detail_candidates": 0,
+            }, []
+
         scene_started = time.monotonic()
         scene_times = scene_change_times(video, config.SCENE_THRESHOLD)
         scene_seconds = round(time.monotonic() - scene_started, 3)
@@ -347,6 +368,7 @@ def run(
                 mtime=resolved["mtime"],
                 byte_digest=resolved["byte_digest"],
                 config_hash=settings,
+                has_video=has_video,
             )
             index.write_sentences(connection, video_id, sentences)
             index.write_frames(connection, video_id, frame_records)

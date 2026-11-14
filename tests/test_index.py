@@ -443,6 +443,52 @@ def check_newer_schema_is_refused(report: Report, work: Path) -> None:
     settled.close()
 
 
+def check_has_video_flag(report: Report, work: Path) -> None:
+    db = work / "has-video.db"
+    audio_id = "5c0de1a2b3f40617"
+    conn = index.connect(db)
+    seed(conn)
+    index.upsert_video(
+        conn,
+        video_id=audio_id,
+        source="/voice/note.ogg",
+        kind="local",
+        title="Voice note",
+        duration=8.7,
+        size=20484,
+        mtime=MTIME,
+        byte_digest="a1b2c3d4e5f60718",
+        config_hash=CONFIG_HASH,
+        has_video=False,
+    )
+    flags = {row["video_id"]: row["has_video"] for row in index.list_videos(conn)}
+    report.add(
+        "has_video",
+        "an audio-only video reads False and an upsert that never says reads None",
+        flags.get(audio_id) is False and flags.get(VIDEO_ID) is None,
+        str(flags),
+    )
+    conn.execute("ALTER TABLE videos DROP COLUMN has_video")
+    conn.execute("UPDATE meta SET value = '2' WHERE key = 'schema_version'")
+    conn.close()
+
+    upgraded = index.connect(db)
+    columns = {
+        row["name"] for row in upgraded.execute("PRAGMA table_info(videos)").fetchall()
+    }
+    flags = {row["video_id"]: row["has_video"] for row in index.list_videos(upgraded)}
+    report.add(
+        "has_video",
+        "a version 2 database gains the column on reconnect and its videos read as unflagged",
+        "has_video" in columns
+        and set(flags) == {VIDEO_ID, audio_id}
+        and all(value is None for value in flags.values())
+        and index.stats(upgraded)["schema_version"] == index.SCHEMA_VERSION,
+        f"columns {sorted(columns)}, flags {flags}",
+    )
+    upgraded.close()
+
+
 def check_fts_is_backfilled_by_migration(report: Report, work: Path) -> None:
     db = work / "backfill.db"
     conn = index.connect(db)
@@ -998,6 +1044,7 @@ def main() -> int:
         check_newer_schema_is_refused(report, work)
         check_speech_backed_survives_storage(report, conn)
         check_old_database_gains_the_column(report, work)
+        check_has_video_flag(report, work)
         check_fts_is_backfilled_by_migration(report, work)
         check_stale_video_cannot_answer_from_old_rows(report, conn)
         conn.close()

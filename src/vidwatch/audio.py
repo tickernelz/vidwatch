@@ -54,6 +54,7 @@ def probe(video: Path) -> dict:
         "width": int(picture.get("width") or 0),
         "height": int(picture.get("height") or 0),
         "codec": picture.get("codec_name") or "",
+        "has_video": bool(video_streams),
         "has_audio": bool(audio_streams),
         "size": int(container.get("size") or source.stat().st_size),
     }

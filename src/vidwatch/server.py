@@ -399,6 +399,8 @@ def _empty_problems(row: dict[str, Any] | None) -> list[str]:
             "zero sentences: transcription returned nothing, so either the recording carries no speech at "
             "all or asr failed silently"
         )
+    if row.get("has_video") is False:
+        return problems
     if not row.get("frames"):
         problems.append(
             "zero frames: no frame was extracted, so either scene detection found nothing or extraction "
@@ -429,6 +431,7 @@ def _counts(row: dict[str, Any] | None, from_run: dict[str, Any] | None = None) 
         "duration": data.get("duration") or (from_run or {}).get("duration"),
         "sentences": data.get("sentences"),
         "voice_clusters": data.get("speakers"),
+        "has_video": data.get("has_video"),
         "frames": data.get("frames"),
         "grids": data.get("grids"),
         "analyses_recorded": data.get("analyses"),
